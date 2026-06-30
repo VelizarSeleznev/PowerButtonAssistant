@@ -1,0 +1,16 @@
+{
+  "name": "power-button-assistant-web-avatar",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite --host 127.0.0.1"
+  },
+  "dependencies": {
+    "@pixiv/three-vrm": "^3.4.2",
+    "three": "^0.179.1",
+    "vite": "^7.0.6"
+  },
+  "devDependencies": {}
+}

@@ -1,0 +1,11 @@
+# Location of the SDK. This is only used by Gradle.
+# sdk.dir=/Users/your_username/Library/Android/sdk
+
+# Hermes API configuration
+hermes.baseUrl=http://<HERMES_SERVER_IP>:8642/v1/chat/completions
+hermes.apiKey=your_hermes_api_key
+hermes.profile=your_profile_name
+
+# Telegram bot configuration for chatbot conversation and diagnostics
+telegram.botToken=your_telegram_bot_token
+telegram.chatId=your_chat_id

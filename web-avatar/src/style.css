@@ -1,0 +1,58 @@
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+#avatar {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  background: transparent;
+}
+
+#status {
+  position: fixed;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  min-width: 58px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  color: rgba(255, 255, 255, 0.88);
+  background: rgba(18, 18, 18, 0.52);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  font: 600 10px/1.2 system-ui, sans-serif;
+  letter-spacing: 0;
+  text-align: center;
+}
+
+html[data-state='idle'] #status {
+  opacity: 0;
+}
+
+html:not([data-state]) #status {
+  background: rgba(30, 120, 255, 0.64);
+}
+
+html[data-state='listening'] #status {
+  background: rgba(30, 120, 255, 0.64);
+}
+
+html[data-state='thinking'] #status {
+  background: rgba(160, 110, 20, 0.66);
+}
+
+html[data-state='speaking'] #status {
+  background: rgba(30, 140, 88, 0.66);
+}
+
+html[data-state='error'] #status {
+  background: rgba(180, 36, 36, 0.72);
+}
