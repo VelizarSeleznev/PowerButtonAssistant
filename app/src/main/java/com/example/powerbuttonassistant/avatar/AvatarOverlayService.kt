@@ -772,7 +772,7 @@ class AvatarOverlayService : Service(), TextToSpeech.OnInitListener {
             y = 0
             softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
                 WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
-            applyOverlayWindowBehavior()
+            flags = flags or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
         }
     }
 
