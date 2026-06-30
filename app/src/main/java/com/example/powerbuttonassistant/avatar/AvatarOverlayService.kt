@@ -10,6 +10,9 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.graphics.drawable.Drawable
+import android.view.inputmethod.EditorInfo
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -81,6 +84,10 @@ class AvatarOverlayService : Service(), TextToSpeech.OnInitListener {
     private var transcriptText: TextView? = null
     private var responseText: TextView? = null
     private var isListening = false
+    private var isVoiceMode = false
+    private var bubbleContainer: View? = null
+    private var assistantInput: EditText? = null
+    private var toggleModeButton: TextView? = null
 
     private val configReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -315,91 +322,248 @@ class AvatarOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun showInputPopup() {
+        showAssistantPopup(startInVoiceMode = false)
+    }
+
+    private fun showAssistantPopup(startInVoiceMode: Boolean) {
         removeInputPopup()
 
-        val header = TextView(this).apply {
-            text = "Hermes"
-            setTextColor(Color.WHITE)
-            textSize = 16f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-        }
         val status = TextView(this).apply {
-            text = "Type a message"
-            setTextColor(0xCCFFFFFF.toInt())
+            text = ""
+            setTextColor(0xB3FFFFFF.toInt())
             textSize = 12f
+            setPadding(0, 0, 0, dp(4))
         }
         val transcript = TextView(this).apply {
+            text = ""
             setTextColor(0xE6FFFFFF.toInt())
-            textSize = 13f
+            textSize = 14f
+            setPadding(0, 0, 0, dp(4))
         }
         val response = TextView(this).apply {
-            setTextColor(0xFFE0E0E0.toInt())
-            textSize = 13f
+            text = ""
+            setTextColor(Color.WHITE)
+            textSize = 15f
+            setPadding(0, dp(4), 0, 0)
             visibility = View.GONE
         }
-        val input = EditText(this).apply {
-            hint = "Ask Hermes"
-            setSingleLine(false)
-            maxLines = 3
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            setTextColor(Color.WHITE)
-            setHintTextColor(0x99FFFFFF.toInt())
-            backgroundTintList = android.content.res.ColorStateList.valueOf(0xFF5F6368.toInt())
-        }
-        val send = Button(this).apply {
-            text = "Send"
-            setOnClickListener {
-                val prompt = input.text.toString().trim()
-                if (prompt.isNotEmpty()) {
-                    hideKeyboard(input)
-                    input.setText("")
-                    transcript.text = "You: $prompt"
-                    response.visibility = View.GONE
-                    sendPrompt(prompt)
-                }
-            }
-        }
-        val cancel = TextView(this).apply {
-            text = "Cancel"
-            setTextColor(0xCCFFFFFF.toInt())
-            gravity = Gravity.CENTER
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            setOnClickListener { removeInputPopup() }
-        }
-        val actions = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            addView(cancel, LinearLayout.LayoutParams(dp(88), LinearLayout.LayoutParams.WRAP_CONTENT))
-            addView(send, LinearLayout.LayoutParams(dp(96), LinearLayout.LayoutParams.WRAP_CONTENT))
-        }
-        val container = LinearLayout(this).apply {
+
+        val bubble = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(12), dp(14), dp(12))
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(18).toFloat()
-                setColor(0xF0222428.toInt())
-                setStroke(dp(1), 0x33FFFFFF)
+                cornerRadius = dp(16).toFloat()
+                setColor(0xE61F2023.toInt())
+                setStroke(dp(1), 0x22FFFFFF)
             }
-            addView(header, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            visibility = View.GONE
             addView(status, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             addView(transcript, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             addView(response, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            addView(input, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            addView(actions, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
+
+        bubbleContainer = bubble
         statusText = status
         transcriptText = transcript
         responseText = response
 
-        val popupParams = createPopupParams(focusable = true)
-        inputPopup = container
-        windowManager.addView(container, popupParams)
-        input.requestFocus()
-        handler.postDelayed({
+        fun createCircleRipple(): Drawable {
+            return RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x20FFFFFF),
+                null,
+                GradientDrawable().apply { shape = GradientDrawable.OVAL }
+            )
+        }
+
+        val closeBtn = TextView(this).apply {
+            text = "✕"
+            setTextColor(0xB3FFFFFF.toInt())
+            textSize = 18f
+            gravity = Gravity.CENTER
+            background = createCircleRipple()
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { removeInputPopup() }
+        }
+
+        val toggleBtn = TextView(this).apply {
+            text = if (startInVoiceMode) "⌨️" else "🎙"
+            setTextColor(0xB3FFFFFF.toInt())
+            textSize = 18f
+            gravity = Gravity.CENTER
+            background = createCircleRipple()
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                if (isVoiceMode) {
+                    switchToTextMode()
+                } else {
+                    switchToVoiceMode()
+                }
+            }
+        }
+
+        val input = EditText(this).apply {
+            hint = "Ask Hermes..."
+            setTextColor(Color.WHITE)
+            setHintTextColor(0x80FFFFFF.toInt())
+            textSize = 15f
+            background = null
+            setSingleLine(false)
+            maxLines = 3
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            imeOptions = EditorInfo.IME_ACTION_SEND
+        }
+
+        val sendBtn = TextView(this).apply {
+            text = "➤"
+            setTextColor(Color.WHITE)
+            textSize = 18f
+            gravity = Gravity.CENTER
+            background = createCircleRipple()
+            isClickable = true
+            isFocusable = true
+        }
+
+        input.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEND) {
+                sendBtn.performClick()
+                true
+            } else {
+                false
+            }
+        }
+
+        sendBtn.setOnClickListener {
+            if (isVoiceMode) {
+                stopVoiceInput()
+            } else {
+                val prompt = input.text.toString().trim()
+                if (prompt.isNotEmpty()) {
+                    hideKeyboard(input)
+                    input.setText("")
+                    updateTranscript(prompt, final = true)
+                    responseText?.visibility = View.GONE
+                    sendPrompt(prompt)
+                }
+            }
+        }
+
+        assistantInput = input
+        toggleModeButton = toggleBtn
+
+        val inputBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(26).toFloat()
+                setColor(0xF02A2B2F.toInt())
+                setStroke(dp(1), 0x33FFFFFF)
+            }
+            addView(closeBtn, LinearLayout.LayoutParams(dp(36), dp(36)).apply { rightMargin = dp(4) })
+            addView(toggleBtn, LinearLayout.LayoutParams(dp(36), dp(36)).apply { rightMargin = dp(4) })
+            addView(input, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                leftMargin = dp(4)
+                rightMargin = dp(4)
+            })
+            addView(sendBtn, LinearLayout.LayoutParams(dp(36), dp(36)).apply { leftMargin = dp(4) })
+        }
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            
+            val bubbleParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = dp(8)
+            }
+            addView(bubble, bubbleParams)
+            
+            val inputBarParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(52)
+            )
+            addView(inputBar, inputBarParams)
+        }
+
+        inputPopup = root
+        windowManager.addView(root, createPopupParams(focusable = !startInVoiceMode))
+
+        if (startInVoiceMode) {
+            switchToVoiceMode()
+        } else {
+            switchToTextMode()
+        }
+    }
+
+    private fun switchToVoiceMode() {
+        isVoiceMode = true
+        toggleModeButton?.text = "⌨️"
+        assistantInput?.apply {
+            setText("")
+            hint = "Listening..."
+            isFocusable = false
+            isFocusableInTouchMode = false
+            isClickable = false
+        }
+        assistantInput?.let { input ->
             val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
-            imm.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
-        }, 150)
+            imm.hideSoftInputFromWindow(input.windowToken, 0)
+        }
+        updatePopupFocusability(false)
+        startVoiceInput()
+    }
+
+    private fun switchToTextMode() {
+        isVoiceMode = false
+        toggleModeButton?.text = "🎙"
+        assistantInput?.apply {
+            hint = "Ask Hermes..."
+            isFocusable = true
+            isFocusableInTouchMode = true
+            isClickable = true
+        }
+        if (isListening) {
+            isListening = false
+            speechRecognizer?.cancel()
+            callAvatar("setMouth(0)")
+            setAvatarState("idle")
+        }
+        updatePopupFocusability(true)
+        assistantInput?.let { input ->
+            input.requestFocus()
+            handler.postDelayed({
+                val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+                imm.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
+            }, 100)
+        }
+        updateBubbleVisibility()
+    }
+
+    private fun updatePopupFocusability(focusable: Boolean) {
+        val root = inputPopup ?: return
+        val params = root.layoutParams as? WindowManager.LayoutParams ?: return
+        if (focusable) {
+            params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+        } else {
+            params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        }
+        windowManager.updateViewLayout(root, params)
+    }
+
+    private fun updateBubbleVisibility() {
+        val bubble = bubbleContainer ?: return
+        val statusTextStr = statusText?.text?.toString() ?: ""
+        val transcriptTextStr = transcriptText?.text?.toString() ?: ""
+        val responseTextStr = responseText?.text?.toString() ?: ""
+        
+        val hasContent = statusTextStr.isNotEmpty() || transcriptTextStr.isNotEmpty() || responseTextStr.isNotEmpty()
+        bubble.visibility = if (hasContent) View.VISIBLE else View.GONE
     }
 
     private fun removeInputPopup() {
@@ -410,6 +574,16 @@ class AvatarOverlayService : Service(), TextToSpeech.OnInitListener {
         statusText = null
         transcriptText = null
         responseText = null
+        bubbleContainer = null
+        assistantInput = null
+        toggleModeButton = null
+
+        if (isListening) {
+            isListening = false
+            speechRecognizer?.cancel()
+            callAvatar("setMouth(0)")
+            setAvatarState("idle")
+        }
     }
 
     private fun startVoiceInput() {
@@ -424,9 +598,15 @@ class AvatarOverlayService : Service(), TextToSpeech.OnInitListener {
             return
         }
 
-        showVoicePopup()
         isListening = true
         setAvatarState("listening")
+        if (inputPopup != null) {
+            if (!isVoiceMode) {
+                switchToVoiceMode()
+            }
+        } else {
+            showAssistantPopup(startInVoiceMode = true)
+        }
         updateStatus("Listening")
         serviceScope.launch {
             AvatarDiagnostics.log(this@AvatarOverlayService, "voice_listening", "Speech recognizer started")
@@ -579,18 +759,17 @@ class AvatarOverlayService : Service(), TextToSpeech.OnInitListener {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun createPopupParams(focusable: Boolean): WindowManager.LayoutParams {
-        val avatar = avatarParams
         return WindowManager.LayoutParams(
-            dp(330),
+            WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             overlayWindowType(),
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 if (focusable) 0 else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT,
         ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = min(max(avatar?.x ?: dp(20), dp(8)), screenWidth() - dp(338))
-            y = min(max((avatar?.y ?: dp(120)) + dp(210), dp(12)), screenHeight() - dp(260))
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            x = 0
+            y = 0
             softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
                 WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
             applyOverlayWindowBehavior()
@@ -625,81 +804,19 @@ class AvatarOverlayService : Service(), TextToSpeech.OnInitListener {
             resources.displayMetrics.heightPixels
         }
 
-    private fun showVoicePopup() {
-        removeInputPopup()
-        val header = TextView(this).apply {
-            text = "Voice"
-            setTextColor(Color.WHITE)
-            textSize = 16f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-        }
-        val status = TextView(this).apply {
-            text = "Listening"
-            setTextColor(0xCCFFFFFF.toInt())
-            textSize = 12f
-        }
-        val transcript = TextView(this).apply {
-            text = "..."
-            setTextColor(0xE6FFFFFF.toInt())
-            textSize = 16f
-            setPadding(0, dp(10), 0, dp(10))
-        }
-        val response = TextView(this).apply {
-            setTextColor(0xFFE0E0E0.toInt())
-            textSize = 13f
-            visibility = View.GONE
-        }
-        val stop = Button(this).apply {
-            text = "Stop"
-            setOnClickListener { stopVoiceInput() }
-        }
-        val cancel = TextView(this).apply {
-            text = "Cancel"
-            setTextColor(0xCCFFFFFF.toInt())
-            gravity = Gravity.CENTER
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            setOnClickListener {
-                isListening = false
-                speechRecognizer?.cancel()
-                callAvatar("setMouth(0)")
-                setAvatarState("idle")
-                removeInputPopup()
-            }
-        }
-        val actions = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            addView(cancel, LinearLayout.LayoutParams(dp(96), LinearLayout.LayoutParams.WRAP_CONTENT))
-            addView(stop, LinearLayout.LayoutParams(dp(104), LinearLayout.LayoutParams.WRAP_CONTENT))
-        }
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(18).toFloat()
-                setColor(0xF0222428.toInt())
-                setStroke(dp(1), 0x33FFFFFF)
-            }
-            addView(header, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            addView(status, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            addView(transcript, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            addView(response, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            addView(actions, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-        }
-        statusText = status
-        transcriptText = transcript
-        responseText = response
-        inputPopup = container
-        windowManager.addView(container, createPopupParams(focusable = false))
-    }
-
     private fun updateStatus(text: String) {
         statusText?.text = text
+        updateBubbleVisibility()
     }
 
     private fun updateTranscript(text: String, final: Boolean) {
         transcriptText?.text = if (final) "You: $text" else text
+        if (!final) {
+            assistantInput?.setText(text)
+        } else {
+            assistantInput?.setText("")
+        }
+        updateBubbleVisibility()
     }
 
     private fun updateResponse(text: String) {
@@ -711,6 +828,7 @@ class AvatarOverlayService : Service(), TextToSpeech.OnInitListener {
                 this.text = text
             }
         }
+        updateBubbleVisibility()
     }
 
     private fun hideKeyboard(view: View) {
